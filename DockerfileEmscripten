@@ -1,0 +1,281 @@
+# Cross-compile Geodot (a GDExtension) for the Web (wasm) from Emscripten.
+#
+# Mirrors DockerfileMinGW (which cross-compiles for Windows), but targets the
+# WebAssembly platform. Two stages of work:
+#
+#   1. Build a self-contained *static* WebAssembly prefix at /opt/gdal-wasm:
+#      GDAL plus every transitive dependency (zlib, OpenSSL, libcurl, libpng,
+#      libjpeg-turbo, libexpat, SQLite, PROJ) as .a files + headers.
+#
+#      GDAL has no official wasm build and no cross-packaging, so this is a
+#      manual recipe (same idea as the MinGW Dockerfile, but we compile the
+#      tools instead of pulling a prebuilt toolchain). It is the "long pole"
+#      of web support.
+#
+#   2. ENTRYPOINT: build godot-cpp and the plugin with em++, producing one
+#      self-contained `libgeodot.web.<target>.wasm32.wasm` side module.
+#
+# Driver focus (web-only, see AGENTS.md): GDAL is trimmed to the network
+# drivers the plugin cares about -- WMS / WMTS (raster, includes slippy-map /
+# XYZ tile services via the WMS TMS minidriver), WFS + GeoJSON (vector) and
+# MEM. All of them are libcurl-backed; https:// additionally needs OpenSSL.
+# File-oriented drivers (GPKG, MBTiles, geospatial SQLite, GTiff on disk,
+# VRT, ...) are omitted to keep the wasm lean; PNG/JPEG are kept as *decoders*
+# because WMS/WMTS deliver tiles as in-memory PNG/JPEG.
+#
+# HTTP runtime note: browsers have no TCP sockets, so Emscripten's default
+# mode emulates POSIX sockets over a WebSocket; at runtime a websockify
+# (optionally behind SOCKS5) proxy must be reachable and the module told where
+# via `-sWEBSOCKET_URL`. Deployment details live in build-web.yml / README-web.md.
+
+FROM emscripten/emsdk:latest AS toolchain
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        ca-certificates cmake make wget tar bzip2 unzip build-essential perl scons \
+        sqlite3 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Activate the emsdk toolchain (emcc/em++/emar on PATH).
+RUN . /emsdk/emsdk_env.sh && emsdk install latest && emsdk activate latest && emcc --version
+
+# ---- Long stage: static WebAssembly prefix at /opt/gdal-wasm ----
+ARG GDAL_VERSION=3.10.3
+ARG PROJ_VERSION=9.4.0
+ARG CURL_VERSION=8.10.1
+ARG OPENSSL_VERSION=3.3.1
+ARG ZLIB_VERSION=1.3.1
+ARG SQLITE_VERSION=3460100
+ARG EXPAT_VERSION=2.6.4
+ARG PNG_VERSION=1.6.45
+ARG TURBOJPEG_VERSION=2.1.5
+ARG PREFIX=/opt/gdal-wasm
+
+ENV ROOT=${PREFIX}
+SHELL ["/bin/bash", "-c"]
+
+# 1) zlib - shared prerequisite for curl, libpng, libjpeg
+#    1.3.x archives are archived under /fossils/ on zlib.net (not /).
+#    -fPIC: the side-module link (wasm-ld) only takes relocatable objects.
+RUN set -eux; \
+    cd /tmp && wget -qO z.tgz https://zlib.net/fossils/zlib-${ZLIB_VERSION}.tar.gz && tar xf z.tgz -C /tmp; \
+    cd /tmp/zlib-${ZLIB_VERSION}; \
+    CFLAGS="-fPIC -O2" emconfigure ./configure --prefix=${ROOT} --static; \
+    emmake make -j"$(nproc)" install
+
+# 2) OpenSSL - TLS for https:// services (static)
+#    OpenSSL has no emscripten/wasm target: configure auto-detects the *host*
+#    (x86_64 linux) and enables x86_64 assembly objects and Linux-only engines
+#    (afalg -> <linux/version.h>, ktls -> <linux/keyctl.h>), none of which can
+#    compile for wasm32. `no-asm`, `no-afalgeng`, `no-ktls` strip them all.
+#    emconfigure hard-exits with CROSS_COMPILE=/emsdk/upstream/emscripten/em, but
+#    that driver alias does not exist in the emscripten 7.x SDK layout, and
+#    OpenSSL prepends $(CROSS_COMPILE) to CC/CXX/AR/RANLIB -> doubled path ->
+#    `Error 127`. Clear it in the generated Makefile after configure; CC/CXX then
+#    resolve to the bare emcc/em++ (already on PATH).
+#    `opensslv.h` is generated at configure time (only `opensslv.h.in` ships in
+#    the tarball) and emconfigure does not export PERL, so run the dofile.pl rule
+#    by hand before `make`. `install_dev` (not full `install`) builds the
+#    headers + libssl.a/libcrypto.a without `build_programs` (the CLI are also
+#    unneeded). `--libdir=${ROOT}/lib` pins the static libs to the standard lib
+#    dir -- without it, emcc's -mx32 default sends them to libx32/ and
+#    libcurl's explicit --with-ssl-lib path below cannot find them.
+RUN set -eux; \
+    cd /tmp && wget -qO o.tgz https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz && tar xf o.tgz -C /tmp; \
+    cd /tmp/openssl-${OPENSSL_VERSION}; \
+    emconfigure ./config --prefix=${ROOT} --libdir=${ROOT}/lib no-shared no-async no-dso -fPIC no-asm no-afalgeng no-ktls; \
+    sed -i "s|^CROSS_COMPILE=.*|CROSS_COMPILE=|" Makefile; \
+    perl -I. -Mconfigdata util/dofile.pl -oMakefile include/openssl/opensslv.h.in > include/openssl/opensslv.h; \
+    emmake make -j"$(nproc)" install_dev
+
+# 3) libcurl - HTTP engine for WMS/WMTS/WFS/GeoJSON (static, links our SSL+zlib)
+RUN set -eux; \
+    cd /tmp && wget -qO c.tgz https://curl.se/download/curl-${CURL_VERSION}.tar.gz && tar xf c.tgz -C /tmp; \
+    cd /tmp/curl-${CURL_VERSION}; \
+    emconfigure ./configure --prefix=${ROOT} --libdir=${ROOT}/lib \
+        --disable-shared --enable-static \
+        --without-libpsl --without-libidn2 \
+        --with-ssl=${ROOT} --with-ssl-lib=${ROOT}/lib/libssl.a --with-crypto-lib=${ROOT}/lib/libcrypto.a \
+        --with-zlib=${ROOT} \
+        --disable-ftp --disable-imap --disable-pop3 --disable-rtsp --disable-smb \
+        --disable-smtp --disable-telnet --disable-dict --disable-file \
+        CFLAGS="-I${ROOT}/include -fPIC" LDFLAGS="-L${ROOT}/lib"; \
+    emmake make -j"$(nproc)" install
+
+# 4) libpng - decodes WMS/WMTS tiles delivered as PNG (static libpng16.a)
+#    libpng ignores `BUILD_SHARED_LIBS` (no-op for it) and gates on its own
+#    `PNG_SHARED` option (default ON): without OFF, a spurious libpng16.so is
+#    built that dynamic-links the non-PIC static libz.a and the wasm shared-link
+#    fails with `relocation ... recompile with -fPIC`. Also disable PNG_TOOLS
+#    (ON by default): pngfix links ZLIB directly as a *program*, which the same
+#    wasm-ld step rejects; PNG_TESTS is likewise only meaningful with shared.
+#    Only libpng16.a (and the libpng.a install symlink) are needed.
+RUN set -eux; \
+    cd /tmp && wget -qO p.tgz https://download.sourceforge.net/libpng/libpng-${PNG_VERSION}.tar.gz && tar xf p.tgz -C /tmp; \
+    cd /tmp/libpng-${PNG_VERSION}; \
+    emcmake cmake . \
+        -DCMAKE_INSTALL_PREFIX=${ROOT} -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF -DPNG_SHARED=OFF -DPNG_TOOLS=OFF -DPNG_TESTS=OFF \
+        -DCMAKE_C_FLAGS=-fPIC -DCMAKE_CXX_FLAGS=-fPIC \
+        -DZLIB_ROOT=${ROOT} \
+        -DZLIB_INCLUDE_DIR=${ROOT}/include -DZLIB_LIBRARY=${ROOT}/lib/libz.a; \
+    emmake make -j"$(nproc)" install
+
+# 5) libjpeg-turbo - decodes WMS/WMTS tiles delivered as JPEG (ABI of libjpeg)
+RUN set -eux; \
+    cd /tmp && wget -qO t.tgz https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/${TURBOJPEG_VERSION}/libjpeg-turbo-${TURBOJPEG_VERSION}.tar.gz && tar xf t.tgz -C /tmp; \
+    cd /tmp/libjpeg-turbo-${TURBOJPEG_VERSION}; \
+    emcmake cmake . \
+        -DCMAKE_INSTALL_PREFIX=${ROOT} -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF -DENABLE_SHARED=OFF -DENABLE_STATIC=ON \
+        -DWITH_TURBOJPEG=OFF -DWITH_SIMD=OFF \
+        -DCMAKE_C_FLAGS=-fPIC -DCMAKE_CXX_FLAGS=-fPIC \
+        -DZLIB_ROOT=${ROOT}; \
+    emmake make -j"$(nproc)" install
+
+# 6) libexpat - XML parsing (WMS/WMTS capability docs, WFS responses)
+RUN set -eux; \
+    cd /tmp && wget -qO e.tgz https://github.com/libexpat/libexpat/releases/download/R_$(echo ${EXPAT_VERSION} | sed 's/\./_/g')/expat-${EXPAT_VERSION}.tar.gz && tar xf e.tgz -C /tmp; \
+    cd /tmp/expat-${EXPAT_VERSION}; \
+    CFLAGS="-fPIC" emconfigure ./configure --prefix=${ROOT} --enable-shared=no \
+        --without-getrandom --without-sys-getrandom; \
+    emmake make -j"$(nproc)" install
+
+# 7) SQLite - PROJ's EPSG database backend
+RUN set -eux; \
+    cd /tmp && wget -qO s.tgz https://www.sqlite.org/2024/sqlite-autoconf-${SQLITE_VERSION}.tar.gz && tar xf s.tgz -C /tmp; \
+    cd /tmp/sqlite-autoconf-${SQLITE_VERSION}; \
+    emconfigure ./configure --prefix=${ROOT} --enable-shared=no \
+        CFLAGS="-I${ROOT}/include -fPIC -DSQLITE_THREADSAFE=0 -DSQLITE_ENABLE_FTS3 -DSQLITE_ENABLE_JSON1" \
+        LDFLAGS="-L${ROOT}/lib"; \
+    emmake make -j"$(nproc)" install
+
+# 8) PROJ - spatial reference systems (curl off; sqlite for the EPSG database).
+#    PROJ 9.4 hard-requires a *host-side* `sqlite3` CLI (apt, installed above)
+#    to generate its proj.db data at build time, and its build script reads the
+#    host binary -- the emcc-compiled wasm sqlite CLI would not work here.
+#    libtiff is only pulled in when ENABLE_TIFF is ON, so disable it to avoid
+#    another native-wasm library dependency (GDAL links GDAL's own TIFF).
+RUN set -eux; \
+    cd /tmp && wget -qO pr.tgz http://download.osgeo.org/proj/proj-${PROJ_VERSION}.tar.gz && tar xf pr.tgz -C /tmp; \
+    cd /tmp/proj-${PROJ_VERSION}; \
+    emcmake cmake . \
+        -DCMAKE_INSTALL_PREFIX=${ROOT} -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF -DBUILD_APPS=OFF -DENABLE_CURL=OFF -DENABLE_TIFF=OFF \
+        -DBUILD_TESTING=OFF -DCMAKE_C_FLAGS=-fPIC -DCMAKE_CXX_FLAGS=-fPIC \
+        -DSQLite3_INCLUDE_DIR=${ROOT}/include -DSQLite3_LIBRARY=${ROOT}/lib/libsqlite3.a; \
+    emmake make -j"$(nproc)" install
+
+# Shims for GDAL's find_package(PNG/JPEG): emcmake sets CMAKE_FIND_ROOT_PATH_MODE_*=ONLY,
+# filtering find_path/find_library to the Emscripten sysroot, so the built-in
+# FindPNG/FindJPEG never see our static prefix (-DCMAKE_PREFIX_PATH is ignored
+# for the same reason). Our hint-based shims (EXISTS/file() lookups on the
+# GDAL-provided *_INCLUDE_DIR/*_LIBRARY vars) are placed FIRST on
+# CMAKE_MODULE_PATH via the flag below, so GDAL's list(INSERT 0) never reaches
+# the broken standard modules.
+COPY cmake/find-shims/ /opt/find-shims/
+
+# 9) GDAL (static). Web-driver set: WMS/WMTS + WFS/GeoJSON + MEM; trimmed deps.
+#    No TIFF/GEOTIFF: none of the web drivers use the TIFF symbols, and the
+#    external find_package(TIFF) that GDAL runs for the GTiff driver (a
+#    "dependent" format even with GDAL_BUILD_OPTIONAL_DRIVERS=OFF) cannot
+#    be satisfied without an external libtiff; with GDAL_USE_TIFF[_INTERNAL]
+#    OFF the GTiff driver simply is not built. (JSONC: in-tree copy for the
+#    vector metadata paths; PNG/JPEG come from the external decoders above.
+#    Patch: the WMS driver (a "dependent" format, always built) references
+#    $<TARGET_PROPERTY:gdal_raw,SOURCE_DIR>, but gdal_raw is the target of the
+#    optional "raw" driver, which is never created when
+#    GDAL_BUILD_OPTIONAL_DRIVERS=OFF; WMS source includes nothing from
+#    frmts/raw and the include is cruft, so strip it (same reference also
+#    appears in ers/ceos2, never built here; patching is harmless.
+#    Patch: emscripten's sysroot <stdlib.h> declares the strto* family only in
+#    the global C namespace (unlike libstdc++, which wraps them in std via
+#    <cstdlib>), so std::strtoull/std::strtoll/std::strtod calls in GDAL's
+#    C/C++ sources fail to compile. Strip the "std::" prefix from those
+#    occurrences (the strto* pattern cannot match std::string); float
+#    predicates in <cmath> (std::isnan etc.) are available and untouched).
+RUN set -eux; \
+    cd /tmp && wget -qO g.tgz https://github.com/OSGeo/gdal/releases/download/v${GDAL_VERSION}/gdal-${GDAL_VERSION}.tar.gz && tar xf g.tgz -C /tmp; \
+    cd /tmp/gdal-${GDAL_VERSION}; \
+    sed -i 's|\$<TARGET_PROPERTY:gdal_raw,SOURCE_DIR>||' frmts/wms/CMakeLists.txt frmts/ers/CMakeLists.txt frmts/ceos2/CMakeLists.txt; \
+    find port gcore ogr gnm alg frmts apps -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.cc' -o -name '*.h' \) -exec sed -E -i 's|std::(strto[a-z]+)|\1|g' {} +; \
+    mkdir build; cd build; \
+    emcmake cmake .. \
+        -DCMAKE_INSTALL_PREFIX=${ROOT} -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF -DBUILD_APPS=OFF -DBUILD_TESTING=OFF \
+        -DCMAKE_C_FLAGS=-fPIC -DCMAKE_CXX_FLAGS=-fPIC \
+        -DCMAKE_PREFIX_PATH=${ROOT} \
+        -DCMAKE_MODULE_PATH=/opt/find-shims \
+        -DGDAL_BUILD_OPTIONAL_DRIVERS=OFF -DOGR_BUILD_OPTIONAL_DRIVERS=OFF \
+        -DGDAL_USE_EXTERNAL_LIBS=OFF \
+        -DGDAL_USE_CURL=ON -DCURL_INCLUDE_DIR=${ROOT}/include \
+        -DCURL_LIBRARY=${ROOT}/lib/libcurl.a -DCURL_LIBRARY_RELEASE=${ROOT}/lib/libcurl.a \
+        -DCURL_USE_STATIC_LIBS=ON \
+        -DGDAL_USE_EXPAT=ON -DEXPAT_INCLUDE_DIR=${ROOT}/include \
+        -DEXPAT_LIBRARY=${ROOT}/lib/libexpat.a -DEXPAT_LIBRARY_RELEASE=${ROOT}/lib/libexpat.a \
+        -DEXPAT_USE_STATIC_LIBS=ON \
+        -DGDAL_USE_ZLIB=ON -DZLIB_INCLUDE_DIR=${ROOT}/include \
+        -DZLIB_LIBRARY=${ROOT}/lib/libz.a -DZLIB_LIBRARY_RELEASE=${ROOT}/lib/libz.a \
+        -DGDAL_USE_PNG=ON \
+        -DPNG_INCLUDE_DIR=${ROOT}/include -DPNG_LIBRARY=${ROOT}/lib/libpng.a -DPNG_LIBRARY_RELEASE=${ROOT}/lib/libpng.a \
+        -DGDAL_USE_JPEG=ON -DJPEG_INCLUDE_DIR=${ROOT}/include \
+        -DJPEG_LIBRARY=${ROOT}/lib/libjpeg.a -DJPEG_LIBRARY_RELEASE=${ROOT}/lib/libjpeg.a \
+        -DGDAL_USE_TIFF=OFF -DGDAL_USE_TIFF_INTERNAL=OFF \
+        -DGDAL_USE_GEOTIFF=OFF -DGDAL_USE_GEOTIFF_INTERNAL=OFF \
+        -DGDAL_ENABLE_DRIVER_GTIFF=OFF \
+        -DGDAL_USE_JSONC=OFF -DGDAL_USE_JSONC_INTERNAL=ON \
+        -DGDAL_USE_GIF=OFF -DGDAL_USE_HDF5=OFF -DGDAL_USE_HDF4=OFF \
+        -DGDAL_USE_JBIG=OFF -DGDAL_USE_JP2=OFF -DGDAL_USE_JP2METADATA=OFF -DGDAL_USE_JP2OPENJPEG=OFF \
+        -DGDAL_USE_OPENJPEG=OFF -DGDAL_USE_GRIB=OFF -DGDAL_USE_NETCDF=OFF \
+        -DGDAL_USE_SQLITE=OFF -DGDAL_USE_SPATIALITE=OFF -DGDAL_USE_GEOS=OFF \
+        -DGDAL_USE_PROJ=ON -DPROJ_INCLUDE_DIR=${ROOT}/include -DPROJ_LIBRARY_RELEASE=${ROOT}/lib/libproj.a \
+        -DSQLite3_INCLUDE_DIR=${ROOT}/include -DSQLite3_LIBRARY=${ROOT}/lib/libsqlite3.a \
+        -DGDAL_ENABLE_DRIVER_WMS=ON -DGDAL_ENABLE_DRIVER_WMTS=ON -DGDAL_ENABLE_DRIVER_MEM=ON \
+        -DOGR_ENABLE_DRIVER_WFS=ON -DOGR_ENABLE_DRIVER_GEOJSON=ON -DOGR_ENABLE_DRIVER_MEM=ON; \
+    emmake make -j"$(nproc)" install
+
+# The plugin's src/global/gdal-includes.h (_ARCH unset on wasm, so the
+# __unix__ branch applies) expects the "Linux-packaged GDAL" header layout:
+# <gdal/cpl_error.h>, <gdal/gdal_priv.h>, <gdal/ogrsf_frmts.h>. CMake's GDAL
+# install rule, however, lays our headers *flat* in ${ROOT}/include (no gdal/
+# subdir), so expose them under a gdal/ alias directory of symlinks: both
+# <cpl_error.h> and <gdal/cpl_error.h> then resolve from the same
+# -I${ROOT}/include flag. (Sources stay untouched: the prefix is ours.)
+RUN set -eux; \
+    mkdir -p ${ROOT}/include/gdal; \
+    cd ${ROOT}/include; \
+    for f in *.h; do ln -sf "../${f}" gdal/; done; \
+    test -f ${ROOT}/include/gdal/cpl_error.h \
+    && test -f ${ROOT}/include/gdal/gdal_priv.h \
+    && test -f ${ROOT}/include/gdal/ogrsf_frmts.h
+
+# Sanity: the header + all static libs we link against must exist.
+RUN set -eux; \
+    test -f ${ROOT}/include/cpl_port.h \
+    && test -f ${ROOT}/include/gdal.h \
+    && test -f ${ROOT}/lib/libgdal.a \
+    && test -f ${ROOT}/lib/libcurl.a && test -f ${ROOT}/lib/libssl.a \
+    && test -f ${ROOT}/lib/libcrypto.a && test -f ${ROOT}/lib/libz.a \
+    && test -f ${ROOT}/lib/libsqlite3.a && test -f ${ROOT}/lib/libproj.a \
+    && test -f ${ROOT}/lib/libpng.a && test -f ${ROOT}/lib/libjpeg.a \
+    && test -f ${ROOT}/lib/libexpat.a
+
+# Entrypoint stage: build godot-cpp + the plugin as a wasm GDExtension.
+FROM toolchain AS geodot
+
+WORKDIR /geodot
+COPY ./ /geodot
+
+RUN . /emsdk/emsdk_env.sh && emsdk activate latest
+
+# Patch: godot-cpp's src/godot.cpp uses realloc()/free()/memcpy() but only
+# includes <stdio.h>. The emscripten sysroot does not declare the malloc
+# family there (unlike glibc), so emcc hits "undeclared identifier". Add the
+# proper C headers via sed (submodule stays untouched; CI builds via this
+# Dockerfile, so the patch applies at image-build time on every path).
+RUN sed -i '/^#include <stdio.h>/a #include <cstdlib>\n#include <cstring>' godot-cpp/src/godot.cpp
+
+ENTRYPOINT . /emsdk/emsdk_env.sh \
+    && cd godot-cpp && scons platform=web generate_bindings=yes threads=no target=template_debug \
+    && cd .. \
+    && scons platform=web target=debug osgeo_path=/opt/gdal-wasm

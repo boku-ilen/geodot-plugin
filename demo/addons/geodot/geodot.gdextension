@@ -17,3 +17,7 @@ macos.release.x86_64="res://addons/geodot/macos/libgeodot.dylib"
 
 macos.debug.arm64="res://addons/geodot/macos/libgeodot.dylib"
 macos.release.arm64="res://addons/geodot/macos/libgeodot.dylib"
+
+# Web (Emscripten). Only the single-precision debug side module is produced
+# for now (DockerfileEmscripten ENTRYPOINT builds template_debug/single).
+web.wasm32.single.debug="res://addons/geodot/web/libgeodot.web.template_debug.wasm32.nothreads.wasm"

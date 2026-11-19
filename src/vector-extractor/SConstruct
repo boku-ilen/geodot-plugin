@@ -7,11 +7,15 @@ opts = Variables([], ARGUMENTS)
 # Gets the standard flags CC, CCX, etc.
 env = DefaultEnvironment()
 
+# Keep the emsdk toolchain (emcc/em++/emar) on the SCons env PATH so the web
+# branch can resolve its by-name compilers, mirroring godot-cpp's SConstruct.
+env.PrependENVPath("PATH", os.getenv("PATH"))
+
 # Define our options
 opts.Add(EnumVariable('target', "Compilation target",
          'debug', ['d', 'debug', 'r', 'release']))
 opts.Add(EnumVariable('platform', "Compilation platform",
-         '', ['', 'windows', 'x11', 'linux', 'macos']))
+         '', ['', 'windows', 'x11', 'linux', 'macos', 'web']))
 opts.Add(BoolVariable('use_llvm', "Use the LLVM / Clang compiler", 'no'))
 opts.Add(PathVariable('osgeo_path',
          "(Windows and Mac) path to OSGeo installation", "", PathVariable.PathAccept))
@@ -63,6 +67,41 @@ elif env['platform'] == 'macos':
     if not os.path.exists(gdal_include_path) or not os.path.exists(gdal_lib_path):
         print("OSGeo paths are invalid!")
         quit()
+
+elif env['platform'] == 'web':
+    # Emscripten WebAssembly build. The GDAL dependencies come from the static
+    # wasm prefix built in DockerfileEmscripten (/opt/gdal-wasm). This archive is
+    # later linked into the final side-module .wasm by the top-level SConstruct,
+    # so mirror the godot-cpp web compile flags that the final link uses
+    # (see godot-cpp/tools/web.py + common_compiler_flags.py).
+    env.Replace(CC=['emcc'])
+    env.Replace(CXX=['em++'])
+    env.Replace(AR=['emar'])
+    env.Replace(RANLIB=['emranlib'])
+    env['ARCOM_POSIX'] = env['ARCOM'].replace("$TARGET", "$TARGET.posix").replace("$SOURCES", "$SOURCES.posix")
+    env["ARCOM"] = "${TEMPFILE(ARCOM_POSIX)}"
+    env["OBJSUFFIX"] = ".o"
+    env["LIBPREFIX"] = "lib"
+    env["LIBSUFFIX"] = ".a"
+
+    gdal_include_path = os.path.join(env['osgeo_path'], "include")
+    gdal_lib_path = os.path.join(env['osgeo_path'], "lib")
+    gdal_lib_name = "libgdal"
+
+    if not os.path.exists(gdal_include_path) or not os.path.exists(gdal_lib_path):
+        print(f"OSGeo paths are invalid! Should be: {env['osgeo_path']}")
+        quit()
+
+    env.Append(CPPDEFINES=["WEB_ENABLED", "UNIX_ENABLED"])
+    if env['target'] in ('debug', 'd'):
+        env.Append(CCFLAGS=["-O2", "-g3", "-gdwarf-4"])
+    else:
+        env.Append(CCFLAGS=["-O3"])
+    # Keep the wasm ABI consistent with the godot-cpp side module it will
+    # end up in (see note above). These are compile-side only; the linker
+    # flags are applied by the top-level SConstruct.
+    env.Append(CCFLAGS=["-sSIDE_MODULE=1", "-sSUPPORT_LONGJMP=wasm"])
+    env.Append(CCFLAGS=["-flto", "-fno-exceptions"])
 
 env.Append(CPPPATH=[gdal_include_path])
 
