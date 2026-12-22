@@ -12,7 +12,7 @@ void VectorExtractor::initialize() {
 }
 
 std::shared_ptr<NativeDataset> VectorExtractor::open_dataset(const char *path, bool write_access) {
-    return std::make_shared<NativeDataset> (path, write_access);
+    return std::make_shared<NativeDataset> (path, write_access, false);
 }
 
 CoordinateTransform::CoordinateTransform(int from, int to) {

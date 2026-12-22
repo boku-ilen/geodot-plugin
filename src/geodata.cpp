@@ -100,7 +100,7 @@ Ref<GeoRasterLayer> GeoDataset::get_raster_layer(String name) {
     ERR_FAIL_COND_V_EDMSG(!dataset->is_valid(), raster_layer, "Can't get raster layer of invalid GeoDataset!");
 #endif
 
-    std::shared_ptr<NativeDataset> subdataset = dataset->get_subdataset(name.utf8().get_data(), write_access);
+    std::shared_ptr<NativeDataset> subdataset = dataset->get_subdataset(name.utf8().get_data(), write_access, true);
 
 #ifdef DEBUG_ENABLED
     ERR_FAIL_COND_V_EDMSG(!subdataset->is_valid(), raster_layer, "Raster layer does not exist in GeoDataset!");

@@ -5,7 +5,7 @@ class NativeLayer;
 
 class NativeDataset {
   public:
-    NativeDataset(std::string path, bool write_access);
+    NativeDataset(std::string path, bool write_access, bool thread_safe_raster);
     ~NativeDataset();
 
     /// Return the names of all feature layers as std::strings.
@@ -27,7 +27,7 @@ class NativeDataset {
     /// with that name.
     std::shared_ptr<NativeLayer> get_layer(const char *name) const;
 
-    std::shared_ptr<NativeDataset> get_subdataset(const char *name, bool subdataset_write_access) const;
+    std::shared_ptr<NativeDataset> get_subdataset(const char *name, bool subdataset_write_access, bool subdataset_thread_safe_raster) const;
 
     std::shared_ptr<NativeDataset> clone();
 

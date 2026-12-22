@@ -2,9 +2,14 @@
 #include "NativeLayer.h"
 
 
-NativeDataset::NativeDataset(std::string path, bool write_access)
+NativeDataset::NativeDataset(std::string path, bool write_access, bool thread_safe_raster)
     : path(path), write_access(write_access) {
     unsigned int open_access = write_access ? GDAL_OF_UPDATE : GDAL_OF_READONLY;
+
+    // Note: Rasters opened for writing are not thread safe!
+    if (thread_safe_raster && !write_access) {
+        open_access |= GDAL_OF_RASTER | GDAL_OF_THREAD_SAFE;
+    }
 
     dataset = (GDALDataset *)GDALOpenEx(path.c_str(), open_access, nullptr, nullptr, nullptr);
 }
@@ -67,14 +72,14 @@ std::shared_ptr<NativeLayer> NativeDataset::get_layer(const char *name) const {
     return std::make_shared<NativeLayer>(dataset->GetLayerByName(name));
 }
 
-std::shared_ptr<NativeDataset> NativeDataset::get_subdataset(const char *name, bool subdataset_write_access) const {
+std::shared_ptr<NativeDataset> NativeDataset::get_subdataset(const char *name, bool subdataset_write_access, bool subdataset_thread_safe_raster) const {
     // TODO: Hardcoded for the way GeoPackages work - do we want to support others too?
     return std::make_shared<NativeDataset> (("GPKG:" + path + std::string(":") + std::string(name)).c_str(),
-                             subdataset_write_access);
+                             subdataset_write_access, subdataset_thread_safe_raster);
 }
 
 std::shared_ptr<NativeDataset> NativeDataset::clone() {
-    return std::make_shared<NativeDataset> (path, write_access);
+    return std::make_shared<NativeDataset> (path, write_access, dataset->IsThreadSafe(GDAL_OF_RASTER));
 }
 
 bool NativeDataset::is_valid() const {
