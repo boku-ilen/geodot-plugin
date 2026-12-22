@@ -17,6 +17,8 @@ void GeoTransform::_bind_methods() {
 }
 
 void GeoTransform::set_transform(int from, int to) {
+    // Release any previous transform before replacing it
+    delete transform;
     transform = new CoordinateTransform(from, to);
 }
 

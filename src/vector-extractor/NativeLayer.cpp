@@ -11,8 +11,8 @@ NativeLayer::NativeLayer(OGRLayer *layer) : layer(layer) {
     // layer. It starts empty and is filled with new user-created features once they are created.
     if (layer != nullptr) {
         GDALDriver *out_driver = (GDALDriver *)GDALGetDriverByName("Memory");
-        GDALDataset *intersection_dataset = out_driver->Create("", 0, 0, 0, GDT_Unknown, nullptr);
-        ram_layer = intersection_dataset->CreateLayer(layer->GetName(), layer->GetSpatialRef(),
+        ram_dataset = out_driver->Create("", 0, 0, 0, GDT_Unknown, nullptr);
+        ram_layer = ram_dataset->CreateLayer(layer->GetName(), layer->GetSpatialRef(),
                                                     layer->GetGeomType());
 
         for (const OGRFieldDefn *defn : layer->GetLayerDefn()->GetFields()) {
@@ -23,6 +23,13 @@ NativeLayer::NativeLayer(OGRLayer *layer) : layer(layer) {
 
         disk_feature_count = layer->GetFeatureCount();
         ram_feature_count = 0;
+    }
+}
+
+NativeLayer::~NativeLayer() {
+    if (ram_dataset != nullptr) {
+        GDALClose(ram_dataset);
+        ram_dataset = nullptr;
     }
 }
 
@@ -302,6 +309,7 @@ ExtentData NativeLayer::get_extent() {
         delete envelope;
         return extent;
     } else {
+        delete envelope;
         return ExtentData();
     }
 }

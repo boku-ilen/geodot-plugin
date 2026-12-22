@@ -675,15 +675,19 @@ float GeoRasterLayer::get_value_at_position_with_resolution(double pos_x, double
     // TODO: Currently only implemented for RF type.
     // For others, we would either need a completely generic return value, or other specific
     // functions (as the user likely knows or wants to know the exact type).
-    if (raster->get_format() == GeoRaster::FORMAT::RF) {
+    float result = -1.0;
+    if (raster != nullptr && raster->get_format() == GeoRaster::FORMAT::RF) {
         float *array = (float *)raster->get_as_array();
 
-        float value = array[0];
-        delete[] array;
-        return value;
+        if (array != nullptr) {
+            result = array[0];
+            delete[] array;
+        }
     }
 
-    return -1.0;
+    delete raster;
+
+    return result;
 }
 
 void GeoRasterLayer::set_value_at_position(double pos_x, double pos_y, Variant value) {

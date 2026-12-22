@@ -12,7 +12,8 @@ GeoImage::GeoImage() {
 }
 
 GeoImage::~GeoImage() {
-    // delete raster;
+    // The GeoImage owns the GeoRaster it was given via set_raster / set_raster_from_band.
+    delete raster;
 }
 
 void GeoImage::_bind_methods() {

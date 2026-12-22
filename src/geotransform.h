@@ -29,7 +29,7 @@ class EXPORT GeoTransform : public Object {
     Vector3 transform_coordinates(Vector3 coordinates);
   
   private:
-    CoordinateTransform *transform;
+    CoordinateTransform *transform = nullptr;
 };
 
 } // namespace godot

@@ -9,7 +9,7 @@ class NativeLayer {
   public:
     NativeLayer(OGRLayer *new_layer);
 
-    ~NativeLayer() = default;
+    ~NativeLayer();
 
     bool is_valid() const;
 
@@ -79,6 +79,10 @@ class NativeLayer {
 
     OGRLayer *layer;
     OGRLayer *ram_layer;
+    
+    /// The in-RAM dataset that owns `ram_layer`. Must be closed in the destructor,
+    /// otherwise the Memory-driver dataset (and its memory) leaks.
+    GDALDataset *ram_dataset = nullptr;
 
     /// Keeps track of all features which are in use due to having been returned, in order to ensure
     /// that we don't return two different Feature instances pointing to the same data. That way,
