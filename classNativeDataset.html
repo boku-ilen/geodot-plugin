@@ -79,9 +79,9 @@ $(function() {
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
-<tr class="memitem:a558f3a1cf506ea0fa7849bd9ba80d1e4"><td class="memItemLeft" align="right" valign="top"><a id="a558f3a1cf506ea0fa7849bd9ba80d1e4" name="a558f3a1cf506ea0fa7849bd9ba80d1e4"></a>
-&#160;</td><td class="memItemRight" valign="bottom"><b>NativeDataset</b> (std::string path, bool write_access)</td></tr>
-<tr class="separator:a558f3a1cf506ea0fa7849bd9ba80d1e4"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a75142cd69911e10697897a3c08b0b5d1"><td class="memItemLeft" align="right" valign="top"><a id="a75142cd69911e10697897a3c08b0b5d1" name="a75142cd69911e10697897a3c08b0b5d1"></a>
+&#160;</td><td class="memItemRight" valign="bottom"><b>NativeDataset</b> (std::string path, bool write_access, bool thread_safe_raster)</td></tr>
+<tr class="separator:a75142cd69911e10697897a3c08b0b5d1"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ad6e9fb63ccd01da011a18b3559cda334"><td class="memItemLeft" align="right" valign="top"><a id="ad6e9fb63ccd01da011a18b3559cda334" name="ad6e9fb63ccd01da011a18b3559cda334"></a>
 std::vector&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><b>get_feature_layer_names</b> ()</td></tr>
 <tr class="memdesc:ad6e9fb63ccd01da011a18b3559cda334"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the names of all feature layers as std::strings. <br /></td></tr>
@@ -104,9 +104,9 @@ std::shared_ptr&lt; <a class="el" href="classNativeLayer.html">NativeLayer</a> &
 <tr class="separator:a3e69cde76d0650c12ec62cbdc4b3fae0"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ae81d4f82ad5803cc51b40e7b3476abda"><td class="memItemLeft" align="right" valign="top">std::shared_ptr&lt; <a class="el" href="classNativeLayer.html">NativeLayer</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classNativeDataset.html#ae81d4f82ad5803cc51b40e7b3476abda">get_layer</a> (const char *name) const</td></tr>
 <tr class="separator:ae81d4f82ad5803cc51b40e7b3476abda"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a215665311729f568df123271f9d273cb"><td class="memItemLeft" align="right" valign="top"><a id="a215665311729f568df123271f9d273cb" name="a215665311729f568df123271f9d273cb"></a>
-std::shared_ptr&lt; <a class="el" href="classNativeDataset.html">NativeDataset</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><b>get_subdataset</b> (const char *name, bool subdataset_write_access) const</td></tr>
-<tr class="separator:a215665311729f568df123271f9d273cb"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aec2c83cef33425d10275865724c28ed3"><td class="memItemLeft" align="right" valign="top"><a id="aec2c83cef33425d10275865724c28ed3" name="aec2c83cef33425d10275865724c28ed3"></a>
+std::shared_ptr&lt; <a class="el" href="classNativeDataset.html">NativeDataset</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><b>get_subdataset</b> (const char *name, bool subdataset_write_access, bool subdataset_thread_safe_raster) const</td></tr>
+<tr class="separator:aec2c83cef33425d10275865724c28ed3"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a55f58823ce588e53bf09d20626c84c32"><td class="memItemLeft" align="right" valign="top"><a id="a55f58823ce588e53bf09d20626c84c32" name="a55f58823ce588e53bf09d20626c84c32"></a>
 std::shared_ptr&lt; <a class="el" href="classNativeDataset.html">NativeDataset</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><b>clone</b> ()</td></tr>
 <tr class="separator:a55f58823ce588e53bf09d20626c84c32"><td class="memSeparator" colspan="2">&#160;</td></tr>

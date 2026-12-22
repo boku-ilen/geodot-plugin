@@ -141,6 +141,8 @@ OGRLayer *&#160;</td><td class="memItemRight" valign="bottom"><b>layer</b></td><
 <tr class="memitem:aff423b9f7d4aa60443d9ba4646362c11"><td class="memItemLeft" align="right" valign="top"><a id="aff423b9f7d4aa60443d9ba4646362c11" name="aff423b9f7d4aa60443d9ba4646362c11"></a>
 OGRLayer *&#160;</td><td class="memItemRight" valign="bottom"><b>ram_layer</b></td></tr>
 <tr class="separator:aff423b9f7d4aa60443d9ba4646362c11"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1c41db3540f5ce1136ca8968761a9abf"><td class="memItemLeft" align="right" valign="top">GDALDataset *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classNativeLayer.html#a1c41db3540f5ce1136ca8968761a9abf">ram_dataset</a> = nullptr</td></tr>
+<tr class="separator:a1c41db3540f5ce1136ca8968761a9abf"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a76fa67e1aa3c535d86c9c3cf3332f990"><td class="memItemLeft" align="right" valign="top">std::map&lt; GUIntBig, std::list&lt; std::shared_ptr&lt; <a class="el" href="classFeature.html">Feature</a> &gt; &gt; &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classNativeLayer.html#a76fa67e1aa3c535d86c9c3cf3332f990">feature_cache</a></td></tr>
 <tr class="separator:a76fa67e1aa3c535d86c9c3cf3332f990"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a505a9239c94d3f2475ead6778efd4681"><td class="memItemLeft" align="right" valign="top"><a id="a505a9239c94d3f2475ead6778efd4681" name="a505a9239c94d3f2475ead6778efd4681"></a>
@@ -320,6 +322,21 @@ int&#160;</td><td class="memItemRight" valign="bottom"><b>ram_feature_count</b><
 </div><div class="memdoc">
 <p >Keeps track of all features which are in use due to having been returned, in order to ensure that we don't return two different <a class="el" href="classFeature.html">Feature</a> instances pointing to the same data. That way, updates to features don't need to be written anywhere: they exist within the Features of the feature cache.</p>
 <p >A list of <a class="el" href="classFeature.html">Feature</a> pointers is used for the case of multi-features (e.g. MULTILINESTRING), where one OGRFeature corresponds to multiple of our Features. Usually though, each list has only one element. </p>
+
+</div>
+</div>
+<a id="a1c41db3540f5ce1136ca8968761a9abf" name="a1c41db3540f5ce1136ca8968761a9abf"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1c41db3540f5ce1136ca8968761a9abf">&#9670;&#160;</a></span>ram_dataset</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">GDALDataset* NativeLayer::ram_dataset = nullptr</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p >The in-RAM dataset that owns <code>ram_layer</code>. Must be closed in the destructor, otherwise the Memory-driver dataset (and its memory) leaks. </p>
 
 </div>
 </div>
