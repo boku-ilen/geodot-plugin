@@ -14,7 +14,7 @@ void RasterTileExtractor::initialize() {
 #endif
 double webmercator_to_latitude(double webm_meters) {
     // Adapted from https://gist.github.com/springmeyer/871897#gistcomment-1185502
-    return (atan(pow(M_E, ((webm_meters) / 111319.490778) * M_PI / 180.0)) * 2.0 - M_PI / 2.0);
+    return (atan(pow(M_E, ((webm_meters) / 111319.490778) * 3.14159265358979323846 / 180.0)) * 2.0 - 3.14159265358979323846 / 2.0);
 }
 
 class DatasetPositionData {
