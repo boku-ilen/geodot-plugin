@@ -153,13 +153,6 @@ Packaging</h3>
 <h2><a class="anchor" id="autotoc_md12"></a>
 Building on MacOS</h2>
 <h3><a class="anchor" id="autotoc_md13"></a>
-Notes</h3>
-<ul>
-<li>The current implementation only has support for x86 and <b>not for</b> the new M1 processor.</li>
-<li><a class="el" href="classVectorExtractor.html">VectorExtractor</a> is causing the game to crash. See #51</li>
-<li>You have to move some generated files. See #52</li>
-</ul>
-<h3><a class="anchor" id="autotoc_md14"></a>
 Preparation</h3>
 <ol type="1">
 <li>Install using <code>brew install gdal</code> or manually <a href="https://github.com/OSGeo/gdal">https://github.com/OSGeo/gdal</a>.<ol type="a">
@@ -182,7 +175,7 @@ Preparation</h3>
 <div class="line">cd ..</div>
 </div><!-- fragment --></li>
 </ol>
-<h3><a class="anchor" id="autotoc_md15"></a>
+<h3><a class="anchor" id="autotoc_md14"></a>
 Compiling</h3>
 <ol type="1">
 <li>Compile the project itself using the GDAL location like <code>scons target=release osgeo_path=/usr/local/Cellar/gdal/3.2.1</code><ol type="a">
@@ -196,41 +189,41 @@ Compiling</h3>
 </ol>
 </li>
 </ol>
-<h1><a class="anchor" id="autotoc_md16"></a>
+<h1><a class="anchor" id="autotoc_md15"></a>
 Developing</h1>
 <p >We recommend VSCodium for developing. For on-the-fly code completion, error reporting, etc., install the <code>clangd</code> extension in VSCodium and run <code>scons compiledb=yes</code> in order to generate the required compilation database.</p>
-<h1><a class="anchor" id="autotoc_md17"></a>
+<h1><a class="anchor" id="autotoc_md16"></a>
 Project structure</h1>
-<h2><a class="anchor" id="autotoc_md18"></a>
+<h2><a class="anchor" id="autotoc_md17"></a>
 Demo</h2>
 <p >A minimal Godot project which the plugin is compiled into by default. Used to test its functionality.</p>
-<h2><a class="anchor" id="autotoc_md19"></a>
+<h2><a class="anchor" id="autotoc_md18"></a>
 godot-cpp</h2>
 <p >Git submodule with everything that's required for building a GDExtension plugin with C++.</p>
-<h2><a class="anchor" id="autotoc_md20"></a>
+<h2><a class="anchor" id="autotoc_md19"></a>
 Geodot</h2>
 <p ><code>geodot.h</code>, <code><a class="el" href="geodata_8h_source.html">geodata.h</a></code>, etc. - the GDExtension C++ code for the actual plugin. It mainly acts as an interface from Godot-compatible types to custom libraries and classes - it is kept as simple as possible so that adapting it to changes in Godot is easy.</p>
-<h2><a class="anchor" id="autotoc_md21"></a>
+<h2><a class="anchor" id="autotoc_md20"></a>
 Processing Libraries</h2>
 <p >Processing Libraries handle calls to external libraries and convert the results to generic custom classes (independent and unaware of Godot). This way, Godot and external libraries are decoupled, with only one dependency per project.</p>
 <p >The reason for this layer of abstraction is ease of compilation and extendibility: The libraries can remain the same, only the core Geodot must be kept consistent with Godot. Similarly, changes in external libraries only affect the corresponding processing library, not the Geodot layer.</p>
-<h3><a class="anchor" id="autotoc_md22"></a>
+<h3><a class="anchor" id="autotoc_md21"></a>
 RasterTileExtractor</h3>
 <p >Processing library called by Geodot. Wraps GDAL's Raster functionality, primarily the extraction of Raster data into an array.</p>
-<h3><a class="anchor" id="autotoc_md23"></a>
+<h3><a class="anchor" id="autotoc_md22"></a>
 VectorExtractor</h3>
 <p >Another processing library like the <a class="el" href="classRasterTileExtractor.html">RasterTileExtractor</a>. Also uses GDAL internally, but for vector data functionality, as well as general database and layer handling.</p>
-<h1><a class="anchor" id="autotoc_md24"></a>
+<h1><a class="anchor" id="autotoc_md23"></a>
 Contributing</h1>
 <p >Help is greatly appreciated! You can test and report bugs, fix known <a href="https://github.com/boku-ilen/geodot-plugin/issues">issues</a> or submit new functionality.</p>
-<h2><a class="anchor" id="autotoc_md25"></a>
+<h2><a class="anchor" id="autotoc_md24"></a>
 Adding a new feature</h2>
 <ul>
 <li>Actual processing code and external library calls should be put into a separate project (a processing library) which compiles to a library and is independent from Godot.</li>
 <li>Geodot should only translate Godot calls and types to calls to this custom library. Its only dependencies should be Godot and custom libraries.</li>
 </ul>
 <p >Summed up, dependencies should only go in this direction: Godot + Geodot -&gt; Processing Library -&gt; External Libraries</p>
-<h1><a class="anchor" id="autotoc_md26"></a>
+<h1><a class="anchor" id="autotoc_md25"></a>
 Credits</h1>
 <p >The provided Linux build ships with libgdal.so, a build of the GDAL library. All credits for this library go to <a href="https://github.com/OSGeo/gdal/">OSGeo/gdal</a> (<a href="https://raw.githubusercontent.com/OSGeo/gdal/master/gdal/LICENSE.TXT">license</a>).</p>
 <p >The RasterDemo ships with a small sample of <a href="https://data.wien.gv.at/">Viennese test data</a> (CC BY 4.0); the VectorDemo uses a sample of edges from the <a href="http://www.gip.gv.at/#ogd">GIP dataset</a> (CC BY 4.0). </p>
