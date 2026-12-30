@@ -110,12 +110,6 @@ Copy the DLLs for GDAL and all dependencies: `docker cp mingw-builder:/usr/x86_6
 
 ## Building on MacOS
 
-### Notes
-
-- The current implementation only has support for x86 and **not for** the new M1 processor.
-- VectorExtractor is causing the game to crash. See #51
-- You have to move some generated files. See #52
-
 ### Preparation
 
 1. Install using `brew install gdal` or manually https://github.com/OSGeo/gdal.
